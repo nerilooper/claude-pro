@@ -39,7 +39,10 @@ HTTP Request → Controller Adapter → Application Service → Domain Entity �
 4. **Ports**: Interfaces that define contracts between layers
 5. **Dependency Inversion**: Inner layers never depend on outer layers
 6. **Ubiquitous Language**: Use domain terminology consistently
-7. **All errors** captured to monitoring (Sentry/etc)
+7. **Error Reporting**: All errors captured using `reportError()` with context
+8. **Telemetry**: OpenTelemetry spans for observability and distributed tracing
+9. **Validation**: Zod schemas for request validation, domain validation in entities
+10. **Immutability**: Value objects and domain events are immutable
 
 ## DDD Building Blocks
 
@@ -512,41 +515,152 @@ export class User {
 
 ### 1. Controller Adapter (Infrastructure Layer)
 
-Controllers extend BaseController and handle HTTP concerns only:
+Controllers are adapters that transform HTTP requests into use case calls and responses.
 
 ```typescript
+// infrastructure/http/controllers/UserController.ts
+import { Request, Response } from 'express';
+import { z } from 'zod';
 import { BaseController } from '../core/BaseController';
-import { UserService } from '../services/UserService';
+import { RegisterUserUseCase } from '../../../application/use-cases/RegisterUserUseCase';
+import { GetUserByIdUseCase } from '../../../application/use-cases/GetUserByIdUseCase';
+import { UpdateUserEmailUseCase } from '../../../application/use-cases/UpdateUserEmailUseCase';
+import { UserResponseDTO } from '../dto/UserResponseDTO';
+import { reportError } from '../../../core/monitoring';
+
+// Zod schemas for request validation
+const RegisterUserSchema = z.object({
+  email: z.string().email('Invalid email format'),
+  name: z.string().min(2, 'Name must be at least 2 characters')
+});
+
+const UpdateEmailSchema = z.object({
+  email: z.string().email('Invalid email format')
+});
 
 export class UserController extends BaseController {
-  constructor(private userService: UserService) {
+  constructor(
+    private readonly registerUserUseCase: RegisterUserUseCase,
+    private readonly getUserByIdUseCase: GetUserByIdUseCase,
+    private readonly updateUserEmailUseCase: UpdateUserEmailUseCase
+  ) {
     super();
   }
 
-  async getUser(req: Request, res: Response) {
+  async register(req: Request, res: Response): Promise<Response> {
+    try {
+      // Validate input with Zod
+      const validatedData = RegisterUserSchema.parse(req.body);
+
+      // Execute use case
+      const user = await this.registerUserUseCase.execute(validatedData);
+
+      // Transform to response DTO
+      const response = UserResponseDTO.fromDomain(user);
+
+      return this.created(res, response);
+    } catch (error) {
+      reportError(error, {
+        context: 'UserController.register',
+        body: req.body
+      });
+      return this.handleError(res, error);
+    }
+  }
+
+  async getById(req: Request, res: Response): Promise<Response> {
     try {
       const userId = req.params.id;
-      const user = await this.userService.getUserById(userId);
 
-      return this.ok(res, user);
+      if (!userId) {
+        return this.badRequest(res, 'User ID is required');
+      }
+
+      const user = await this.getUserByIdUseCase.execute(userId);
+      const response = UserResponseDTO.fromDomain(user);
+
+      return this.ok(res, response);
     } catch (error) {
+      reportError(error, {
+        context: 'UserController.getById',
+        userId: req.params.id
+      });
+      return this.handleError(res, error);
+    }
+  }
+
+  async updateEmail(req: Request, res: Response): Promise<Response> {
+    try {
+      const userId = req.params.id;
+      const validatedData = UpdateEmailSchema.parse(req.body);
+
+      const user = await this.updateUserEmailUseCase.execute({
+        userId,
+        newEmail: validatedData.email
+      });
+
+      const response = UserResponseDTO.fromDomain(user);
+
+      return this.ok(res, response);
+    } catch (error) {
+      reportError(error, {
+        context: 'UserController.updateEmail',
+        userId: req.params.id
+      });
       return this.handleError(res, error);
     }
   }
 }
 ```
 
-**Controller Responsibilities**:
-- Validate request parameters
-- Call service methods
-- Return appropriate HTTP responses
-- Handle errors and return proper status codes
+**Request DTOs with Zod**:
 
-**Controllers should NOT**:
-- Contain business logic
-- Access database directly
-- Perform complex calculations
-- Make external API calls (delegate to services)
+```typescript
+// infrastructure/http/dto/RegisterUserDTO.ts
+import { z } from 'zod';
+
+export const RegisterUserSchema = z.object({
+  email: z.string().email('Invalid email format'),
+  name: z.string().min(2, 'Name must be at least 2 characters').max(100)
+});
+
+export type RegisterUserDTO = z.infer<typeof RegisterUserSchema>;
+```
+
+**Response DTO (Data Transfer Object)**:
+
+```typescript
+// infrastructure/http/dto/UserResponseDTO.ts
+import { User } from '../../../domain/entities/User';
+
+export class UserResponseDTO {
+  constructor(
+    public readonly id: string,
+    public readonly email: string,
+    public readonly name: string,
+    public readonly isActive: boolean
+  ) {}
+
+  static fromDomain(user: User): UserResponseDTO {
+    return new UserResponseDTO(
+      user.id,
+      user.email.getValue(),
+      user.name,
+      user.isActive
+    );
+  }
+}
+```
+
+**Controller Adapter Principles**:
+- Use Zod schemas for request validation
+- Transform HTTP requests to use case input (DTOs)
+- Transform domain objects to HTTP responses (DTOs)
+- Handle HTTP-specific concerns (status codes, headers)
+- Delegate all logic to use cases
+- Never expose domain entities directly in responses
+- Use DTOs to decouple API contract from domain model
+- Report all errors through generic error reporting mechanism
 
 ### 2. Application Services (Use Cases)
 
@@ -558,7 +672,7 @@ import { Email } from '../domain/value-objects/Email';
 import { IUserRepository } from '../domain/repositories/IUserRepository';
 import { IEmailService } from '../domain/services/IEmailService';
 import { UserRegistrationDomainService } from '../domain/services/UserRegistrationDomainService';
-import Sentry from '@sentry/node';
+import { reportError } from '../core/monitoring';
 
 export interface RegisterUserDTO {
   email: string;
@@ -598,9 +712,9 @@ export class RegisterUserUseCase {
 
       return user;
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { useCase: 'RegisterUserUseCase' },
-        extra: { email: dto.email }
+      reportError(error, {
+        context: 'RegisterUserUseCase',
+        email: dto.email
       });
       throw error;
     }
@@ -612,7 +726,7 @@ export class RegisterUserUseCase {
 import { User } from '../domain/entities/User';
 import { IUserRepository } from '../domain/repositories/IUserRepository';
 import { NotFoundException } from '../core/exceptions/NotFoundException';
-import Sentry from '@sentry/node';
+import { reportError } from '../core/monitoring';
 
 export class GetUserByIdUseCase {
   constructor(private readonly userRepository: IUserRepository) {}
@@ -627,9 +741,9 @@ export class GetUserByIdUseCase {
 
       return user;
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { useCase: 'GetUserByIdUseCase' },
-        extra: { userId }
+      reportError(error, {
+        context: 'GetUserByIdUseCase',
+        userId
       });
       throw error;
     }
@@ -642,7 +756,7 @@ import { Email } from '../domain/value-objects/Email';
 import { User } from '../domain/entities/User';
 import { IUserRepository } from '../domain/repositories/IUserRepository';
 import { NotFoundException } from '../core/exceptions/NotFoundException';
-import Sentry from '@sentry/node';
+import { reportError } from '../core/monitoring';
 
 export interface UpdateUserEmailDTO {
   userId: string;
@@ -671,9 +785,9 @@ export class UpdateUserEmailUseCase {
 
       return user;
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { useCase: 'UpdateUserEmailUseCase' },
-        extra: { userId: dto.userId }
+      reportError(error, {
+        context: 'UpdateUserEmailUseCase',
+        userId: dto.userId
       });
       throw error;
     }
@@ -722,7 +836,7 @@ import { User } from '../../domain/entities/User';
 import { Email } from '../../domain/value-objects/Email';
 import { IUserRepository } from '../../domain/repositories/IUserRepository';
 import { UserMapper } from '../mappers/UserMapper';
-import Sentry from '@sentry/node';
+import { reportError } from '../../core/monitoring';
 
 export class PrismaUserRepository implements IUserRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -739,9 +853,9 @@ export class PrismaUserRepository implements IUserRepository {
 
       return UserMapper.toDomain(userData);
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { repository: 'PrismaUserRepository', method: 'findById' },
-        extra: { id }
+      reportError(error, {
+        context: 'PrismaUserRepository.findById',
+        id
       });
       throw error;
     }
@@ -759,9 +873,9 @@ export class PrismaUserRepository implements IUserRepository {
 
       return UserMapper.toDomain(userData);
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { repository: 'PrismaUserRepository', method: 'findByEmail' },
-        extra: { email: email.getValue() }
+      reportError(error, {
+        context: 'PrismaUserRepository.findByEmail',
+        email: email.getValue()
       });
       throw error;
     }
@@ -777,9 +891,9 @@ export class PrismaUserRepository implements IUserRepository {
         create: persistenceModel
       });
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { repository: 'PrismaUserRepository', method: 'save' },
-        extra: { userId: user.id }
+      reportError(error, {
+        context: 'PrismaUserRepository.save',
+        userId: user.id
       });
       throw error;
     }
@@ -791,9 +905,9 @@ export class PrismaUserRepository implements IUserRepository {
         where: { id }
       });
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { repository: 'PrismaUserRepository', method: 'delete' },
-        extra: { id }
+      reportError(error, {
+        context: 'PrismaUserRepository.delete',
+        id
       });
       throw error;
     }
@@ -804,8 +918,8 @@ export class PrismaUserRepository implements IUserRepository {
       const usersData = await this.prisma.user.findMany();
       return usersData.map(userData => UserMapper.toDomain(userData));
     } catch (error) {
-      Sentry.captureException(error, {
-        tags: { repository: 'PrismaUserRepository', method: 'findAll' }
+      reportError(error, {
+        context: 'PrismaUserRepository.findAll'
       });
       throw error;
     }
@@ -859,50 +973,149 @@ export class UserMapper {
 - Repository works with domain entities, not DTOs or database models
 - Capture all errors to monitoring
 
-### 4. Error Handling
+### 4. Error Handling & Telemetry
 
-**Always capture errors to monitoring**:
+**Generic Error Reporting**:
 
 ```typescript
-import Sentry from '@sentry/node';
+// core/monitoring.ts
+import { trace, context, SpanStatusCode } from '@opentelemetry/api';
+
+export function reportError(error: unknown, metadata?: Record<string, unknown>): void {
+  // Get current span for telemetry
+  const span = trace.getActiveSpan();
+
+  if (span) {
+    span.recordException(error as Error);
+    span.setStatus({ code: SpanStatusCode.ERROR });
+
+    // Add metadata as span attributes
+    if (metadata) {
+      Object.entries(metadata).forEach(([key, value]) => {
+        span.setAttribute(key, JSON.stringify(value));
+      });
+    }
+  }
+
+  // Log to monitoring service (Sentry, DataDog, etc.)
+  // This is configured in your monitoring setup
+  console.error('Error reported:', {
+    error,
+    metadata,
+    timestamp: new Date().toISOString()
+  });
+}
+```
+
+**Use in try-catch blocks**:
+
+```typescript
+import { reportError } from '../core/monitoring';
 
 try {
   // Operation
 } catch (error) {
-  Sentry.captureException(error, {
-    tags: {
-      service: 'ServiceName',
-      method: 'methodName'
-    },
-    extra: {
-      // Relevant context
-      userId,
-      operation: 'description'
-    }
+  reportError(error, {
+    context: 'ServiceName.methodName',
+    userId,
+    operation: 'description'
   });
-  throw error; // Re-throw after capturing
+  throw error; // Re-throw after reporting
 }
 ```
 
-**Use custom error classes**:
+**Custom Exception Classes**:
 
 ```typescript
-export class NotFoundError extends Error {
-  statusCode = 404;
+// core/exceptions/DomainException.ts
+export class DomainException extends Error {
+  public readonly statusCode = 400;
+
   constructor(message: string) {
     super(message);
-    this.name = 'NotFoundError';
+    this.name = 'DomainException';
+    Error.captureStackTrace(this, this.constructor);
   }
 }
 
-export class ValidationError extends Error {
-  statusCode = 400;
+// core/exceptions/NotFoundException.ts
+export class NotFoundException extends Error {
+  public readonly statusCode = 404;
+
   constructor(message: string) {
     super(message);
-    this.name = 'ValidationError';
+    this.name = 'NotFoundException';
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+// core/exceptions/ValidationException.ts
+export class ValidationException extends Error {
+  public readonly statusCode = 400;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'ValidationException';
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+// core/exceptions/UnauthorizedException.ts
+export class UnauthorizedException extends Error {
+  public readonly statusCode = 401;
+
+  constructor(message: string = 'Unauthorized') {
+    super(message);
+    this.name = 'UnauthorizedException';
+    Error.captureStackTrace(this, this.constructor);
   }
 }
 ```
+
+**Telemetry Integration**:
+
+```typescript
+import { trace, context } from '@opentelemetry/api';
+
+export class RegisterUserUseCase {
+  async execute(dto: RegisterUserDTO): Promise<User> {
+    const tracer = trace.getTracer('user-service');
+
+    return tracer.startActiveSpan('RegisterUser', async (span) => {
+      try {
+        span.setAttributes({
+          'user.email': dto.email,
+          'operation': 'user.registration'
+        });
+
+        const email = Email.create(dto.email);
+        await this.userRegistrationDomainService.ensureEmailIsUnique(email);
+        const user = User.create(email, dto.name);
+        await this.userRepository.save(user);
+
+        span.setStatus({ code: SpanStatusCode.OK });
+        return user;
+      } catch (error) {
+        reportError(error, {
+          context: 'RegisterUserUseCase',
+          email: dto.email
+        });
+        throw error;
+      } finally {
+        span.end();
+      }
+    });
+  }
+}
+```
+
+**Error Handling Principles**:
+- Always report errors with context using `reportError()`
+- Use custom exception classes with appropriate status codes
+- Integrate OpenTelemetry spans for distributed tracing
+- Add relevant metadata/attributes to spans
+- Re-throw errors after reporting (don't swallow them)
+- Log at appropriate levels (error, warn, info, debug)
 
 ### 5. Route Definition
 
@@ -955,33 +1168,91 @@ For detailed information on specific topics:
 
 ## Common Mistakes to Avoid
 
-1. ❌ Database queries in controllers
-2. ❌ Business logic in repositories
-3. ❌ Not capturing errors to monitoring
-4. ❌ Accessing req/res in services
-5. ❌ Mixing concerns across layers
-6. ❌ Not using transactions for multi-step operations
-7. ❌ Forgetting to validate input data
+### Architecture Violations
+1. ❌ **Domain depending on infrastructure** - Domain should never import from infrastructure
+2. ❌ **Business logic in use cases** - Use cases orchestrate, entities contain logic
+3. ❌ **Anemic domain models** - Entities should have behavior, not just getters/setters
+4. ❌ **Database queries in controllers** - Controllers should only call use cases
+5. ❌ **Exposing entities in API responses** - Use DTOs to decouple API from domain
 
-## Checklist for New Endpoints
+### Domain Layer Violations
+6. ❌ **Mutable value objects** - Value objects must be immutable
+7. ❌ **Public setters on entities** - Use meaningful business methods instead
+8. ❌ **Large aggregates** - Keep aggregates focused on consistency boundaries
+9. ❌ **Business rules in domain services** - Prefer entity methods when possible
+10. ❌ **Missing invariant enforcement** - Always validate state in entities
 
-- [ ] Router defined with proper HTTP method
-- [ ] Controller extends BaseController
-- [ ] Service contains business logic
-- [ ] Repository handles database operations
-- [ ] Errors captured to Sentry
-- [ ] Request validation implemented
-- [ ] Response DTOs defined
+### Infrastructure Violations
+11. ❌ **Not using mappers** - Repository should map between domain and persistence
+12. ❌ **Ports in infrastructure layer** - Interfaces belong in domain layer
+13. ❌ **Framework dependencies in domain** - Keep domain pure TypeScript
+14. ❌ **Not reporting errors with context** - Always use `reportError()` with metadata
+15. ❌ **Missing telemetry spans** - Add spans for observability
+
+### Validation Violations
+16. ❌ **Skipping request validation** - Always validate with Zod schemas
+17. ❌ **Not using factory methods** - Validate in factory, keep constructors private
+18. ❌ **Validation in use cases** - Validation belongs in domain (entities/value objects)
+
+## Checklist for New Features
+
+### Domain Layer
+- [ ] Entities defined with private constructors and factory methods
+- [ ] Value objects are immutable and self-validating
+- [ ] Aggregates enforce consistency boundaries
+- [ ] Domain events raised for significant state changes
+- [ ] Domain services for multi-entity logic
+- [ ] Repository ports (interfaces) defined in domain
+
+### Application Layer
+- [ ] Use cases orchestrate without business logic
+- [ ] Input DTOs defined with Zod schemas
+- [ ] Domain events dispatched and processed
+- [ ] Transactions coordinated at use case level
+- [ ] Telemetry spans added for observability
+
+### Infrastructure Layer
+- [ ] Controllers use Zod for validation
+- [ ] Response DTOs transform domain to API contract
+- [ ] Repository adapters implement domain ports
+- [ ] Mappers convert between domain and persistence
+- [ ] Error reporting with `reportError()` and context
+- [ ] Route defined with proper HTTP method
 - [ ] Authentication/authorization middleware applied
-- [ ] Tests written (unit + integration)
+
+### Cross-Cutting
+- [ ] Tests written (unit for domain, integration for use cases)
+- [ ] No dependency from domain to infrastructure
+- [ ] Ubiquitous language used consistently
+- [ ] OpenTelemetry instrumentation added
 - [ ] API documentation updated
 
-## When to Break the Rules
+## When to Simplify
 
-This pattern works for most cases, but there are exceptions:
+DDD and Clean Architecture add complexity. Simplify when appropriate:
 
-- **Simple CRUD with no business logic**: Can combine controller + service
-- **Read-only endpoints with simple queries**: Can skip service layer
-- **Utility endpoints**: May not need full pattern
+- **Simple CRUD operations** - May not need rich domain model
+- **Data-centric features** - Transaction scripts can be acceptable
+- **Reporting/queries** - CQRS read models can bypass domain layer
+- **Internal tools** - May not need full separation
 
-Always prefer consistency unless there's a compelling reason to deviate.
+**However**, always maintain:
+- Clear separation of concerns
+- Dependency inversion (depend on abstractions)
+- Input validation with Zod
+- Error reporting and telemetry
+- Consistent naming and structure
+
+## Layer Dependencies
+
+```mermaid
+graph TD
+    A[Infrastructure Layer] -->|depends on| B[Application Layer]
+    B -->|depends on| C[Domain Layer]
+    C -->|no dependencies| D[Pure TypeScript]
+
+    style C fill:#f9f,stroke:#333,stroke-width:4px
+    style D fill:#9f9,stroke:#333
+```
+
+**Key Rule**: Dependencies always point inward. Domain never depends on outer layers.

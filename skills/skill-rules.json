@@ -1,0 +1,278 @@
+{
+  "$schema": "./skill-rules.schema.json",
+  "skills": {
+    "backend-dev-guidelines": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Backend development patterns: Routes → Controllers → Services → Repositories",
+      "promptTriggers": {
+        "keywords": [
+          "backend",
+          "controller",
+          "service",
+          "repository",
+          "API",
+          "endpoint",
+          "route",
+          "express",
+          "server"
+        ],
+        "intentPatterns": [
+          "(create|add|build).*?(route|endpoint|controller|service|repository)",
+          "(how to|best practice).*?(backend|API|server)",
+          "(refactor|improve).*?(backend|API|controller|service)",
+          "error handling",
+          "database.*?(query|operation|transaction)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/backend/**/*.ts",
+          "**/server/**/*.ts",
+          "**/api/**/*.ts",
+          "**/controllers/**/*.ts",
+          "**/services/**/*.ts",
+          "**/repositories/**/*.ts"
+        ],
+        "contentPatterns": [
+          "router\\.",
+          "export.*Controller",
+          "export.*Service",
+          "export.*Repository",
+          "app\\.use\\(",
+          "app\\.(get|post|put|delete|patch)\\("
+        ]
+      }
+    },
+    "frontend-dev-guidelines": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Frontend development with React 19, hooks, TanStack Query/Router, MUI v7",
+      "promptTriggers": {
+        "keywords": [
+          "frontend",
+          "react",
+          "component",
+          "hook",
+          "useState",
+          "useEffect",
+          "query",
+          "mutation",
+          "router",
+          "navigation",
+          "UI",
+          "MUI",
+          "material-ui"
+        ],
+        "intentPatterns": [
+          "(create|add|build).*?(component|page|feature)",
+          "(how to|best practice).*?(react|frontend|UI)",
+          "state management",
+          "(tanstack|react).*?(query|router)",
+          "custom hook"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/frontend/**/*.tsx",
+          "**/frontend/**/*.ts",
+          "**/client/**/*.tsx",
+          "**/components/**/*.tsx",
+          "**/pages/**/*.tsx",
+          "**/features/**/*.tsx"
+        ],
+        "contentPatterns": [
+          "import.*from ['\"]react['\"]",
+          "useState|useEffect|useMemo|useCallback",
+          "useQuery|useMutation",
+          "createFileRoute|Link|useNavigate",
+          "import.*@mui"
+        ]
+      }
+    },
+    "database-verification": {
+      "type": "guardrail",
+      "enforcement": "block",
+      "priority": "critical",
+      "description": "Prevents database schema errors and enforces proper Prisma usage",
+      "promptTriggers": {
+        "keywords": [
+          "database",
+          "prisma",
+          "schema",
+          "migration",
+          "model",
+          "table",
+          "column",
+          "query"
+        ],
+        "intentPatterns": [
+          "(create|modify|update|delete).*?(table|column|field|model)",
+          "database.*?(schema|migration)",
+          "prisma.*?(schema|model|migration)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/prisma/**/*.prisma",
+          "**/migrations/**/*.sql",
+          "**/repositories/**/*.ts"
+        ],
+        "contentPatterns": [
+          "prisma\\.",
+          "@prisma/client",
+          "model\\s+\\w+\\s*\\{",
+          "migration"
+        ]
+      }
+    },
+    "workflow-developer": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Complex workflow engine patterns and state management",
+      "promptTriggers": {
+        "keywords": [
+          "workflow",
+          "state machine",
+          "transition",
+          "approval",
+          "process",
+          "step",
+          "stage"
+        ],
+        "intentPatterns": [
+          "(create|build).*?workflow",
+          "workflow.*?(state|transition|step)",
+          "approval.*?(process|workflow)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/workflows/**/*.ts",
+          "**/workflow-engine/**/*.ts"
+        ],
+        "contentPatterns": [
+          "WorkflowState",
+          "WorkflowTransition",
+          "WorkflowStep"
+        ]
+      }
+    },
+    "notification-developer": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "medium",
+      "description": "Email and notification system patterns",
+      "promptTriggers": {
+        "keywords": [
+          "email",
+          "notification",
+          "alert",
+          "message",
+          "template",
+          "send"
+        ],
+        "intentPatterns": [
+          "(send|create).*?(email|notification)",
+          "email.*?template",
+          "notification.*?system"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/notifications/**/*.ts",
+          "**/email/**/*.ts",
+          "**/templates/**/*.tsx"
+        ],
+        "contentPatterns": [
+          "sendEmail",
+          "EmailTemplate",
+          "NotificationService"
+        ]
+      }
+    },
+    "testing-guidelines": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Unit, integration, and API testing best practices",
+      "promptTriggers": {
+        "keywords": [
+          "test",
+          "spec",
+          "jest",
+          "vitest",
+          "testing",
+          "mock",
+          "spy",
+          "coverage"
+        ],
+        "intentPatterns": [
+          "(write|create|add).*?test",
+          "test.*?(coverage|suite)",
+          "(mock|spy).*?(function|service|API)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/*.test.ts",
+          "**/*.test.tsx",
+          "**/*.spec.ts",
+          "**/*.spec.tsx",
+          "**/tests/**/*.ts"
+        ],
+        "contentPatterns": [
+          "describe\\(",
+          "it\\(",
+          "test\\(",
+          "expect\\(",
+          "jest\\.",
+          "vitest"
+        ]
+      }
+    },
+    "skill-developer": {
+      "type": "meta",
+      "enforcement": "suggest",
+      "priority": "medium",
+      "description": "Meta-skill for creating and improving skills",
+      "promptTriggers": {
+        "keywords": [
+          "skill",
+          "create skill",
+          "update skill",
+          "skill development"
+        ],
+        "intentPatterns": [
+          "(create|build|improve).*?skill",
+          "skill.*?(structure|format|template)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/.claude/skills/**/*.md"
+        ],
+        "contentPatterns": [
+          "# Skill:",
+          "## Skill Metadata"
+        ]
+      }
+    }
+  },
+  "globalSettings": {
+    "maxSkillsPerActivation": 3,
+    "priorityThresholds": {
+      "critical": 1.0,
+      "high": 0.8,
+      "medium": 0.5,
+      "low": 0.3
+    },
+    "activationMessage": {
+      "template": "🎯 SKILL ACTIVATION CHECK\n\nBased on your request, the following skill(s) may be relevant:\n{skillList}\n\nPlease review and use these skills to ensure consistent implementation.",
+      "format": "markdown"
+    }
+  }
+}

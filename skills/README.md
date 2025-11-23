@@ -27,32 +27,55 @@ With skills auto-activation:
 ## Skill Metadata
 - Domain: Backend Development
 - Priority: High
+- Type: Domain Skill
+- Enforcement: Suggest
 - Related Skills: database-verification, testing-guidelines
 
 ## Quick Reference
-Brief overview of key patterns and principles.
+### Architecture Pattern (Hexagonal/Clean Architecture)
+HTTP Request → Controller Adapter → Application Service → Domain Entity → Repository Port → Repository Adapter → Database
+
+### Key Principles
+1. Domain Layer: Core business logic, entities, value objects
+2. Application Layer: Use cases, orchestration
+3. Adapters: Controllers (input), Repositories (output)
+4. Dependency Inversion: Inner layers never depend on outer layers
+
+## DDD Building Blocks
+- Entities: Business objects with identity
+- Value Objects: Immutable domain concepts
+- Aggregates: Consistency boundaries
+- Domain Services: Multi-entity logic
+- Domain Events: Significant state changes
 
 ## Core Patterns
-Essential patterns that apply to most situations.
+- Controller Adapters with Zod validation
+- Application Services (Use Cases)
+- Repository Ports & Adapters
+- Error Handling & Telemetry
 
 ## Resources
-- [Detailed Controller Patterns](./resources/controllers.md)
-- [Service Layer Guidelines](./resources/services.md)
+- [Domain Entities](./resources/domain-entities.md)
+- [Value Objects](./resources/value-objects.md)
+- [Use Cases](./resources/use-cases.md)
 - [Repository Patterns](./resources/repositories.md)
+- [Error Handling & Telemetry](./resources/error-handling.md)
 ```
 
 ### Resource Files (Detailed Documentation)
-- `resources/controllers.md` - Detailed controller patterns
-- `resources/services.md` - Service layer best practices
-- `resources/repositories.md` - Data access patterns
-- `resources/error-handling.md` - Error handling and logging
-- `resources/testing.md` - Testing authenticated routes
+- `resources/domain-entities.md` - Entity patterns and examples
+- `resources/value-objects.md` - Value object implementations
+- `resources/aggregates.md` - Aggregate root patterns
+- `resources/use-cases.md` - Application service patterns
+- `resources/repositories.md` - Port/Adapter implementation
+- `resources/error-handling.md` - Error reporting and telemetry
+- `resources/testing.md` - Testing DDD layers
 
 ## Skill Types
 
 ### 1. Domain Skills (Enforcement: suggest)
 Guidelines for specific areas of development:
-- `backend-dev-guidelines` - Backend architecture patterns
+- `backend-dev-guidelines` - DDD & Clean Architecture (Hexagonal), Domain Entities, Use Cases, Ports & Adapters
 - `frontend-dev-guidelines` - React, hooks, routing, state management
 - `workflow-developer` - Complex workflow engine patterns
 - `notification-developer` - Email/notification systems
@@ -100,19 +123,32 @@ Each skill is configured with:
     "type": "domain",
     "enforcement": "suggest",
     "priority": "high",
-    "description": "Brief description shown in activation message",
+    "description": "DDD & Clean Architecture: Domain Entities → Use Cases → Adapters",
 
     "promptTriggers": {
-      "keywords": ["backend", "controller", "service", "API"],
+      "keywords": ["backend", "entity", "aggregate", "use case", "domain", "API"],
       "intentPatterns": [
-        "(create|add).*?(route|endpoint)",
-        "(how to|best practice).*?backend"
+        "(create|add).*?(route|endpoint|entity|use case)",
+        "(how to|best practice).*?(backend|domain|DDD)",
+        "(domain|business).*?logic"
       ]
     },
 
     "fileTriggers": {
-      "pathPatterns": ["**/backend/**/*.ts", "**/controllers/**/*.ts"],
-      "contentPatterns": ["router\\.", "export.*Controller"]
+      "pathPatterns": [
+        "**/domain/**/*.ts",
+        "**/application/**/*.ts",
+        "**/infrastructure/**/*.ts",
+        "**/entities/**/*.ts",
+        "**/use-cases/**/*.ts"
+      ],
+      "contentPatterns": [
+        "export.*Entity",
+        "export.*UseCase",
+        "static create\\(",
+        "DomainException",
+        "reportError"
+      ]
     }
   }
 }
@@ -251,17 +287,24 @@ Now when Claude needs to test a route, it knows exactly what script to use inste
 ### DO:
 - ✅ Keep main skill files under 500 lines
 - ✅ Use progressive disclosure with resource files
-- ✅ Include concrete examples in skills
+- ✅ Include concrete examples with actual code
 - ✅ Reference actual scripts and tools
-- ✅ Update skills as patterns evolve
+- ✅ Update skills as patterns evolve (e.g., traditional layered → DDD)
 - ✅ Use specific, descriptive trigger patterns
+- ✅ Include both intent patterns and file patterns
+- ✅ Show complete flow from request to domain to persistence
+- ✅ Demonstrate dependency inversion (ports/adapters)
+- ✅ Include validation patterns (Zod, domain validation)
 
 ### DON'T:
 - ❌ Create monolithic 1500+ line skill files
 - ❌ Duplicate content between skills and documentation
-- ❌ Use overly generic trigger keywords
+- ❌ Use overly generic trigger keywords (e.g., just "code")
 - ❌ Forget to add new skills to skill-rules.json
 - ❌ Mix domain guidelines with project architecture
+- ❌ Show only one layer without context of full flow
+- ❌ Omit error handling and telemetry examples
+- ❌ Use outdated patterns (e.g., anemic domain models)
 
 ## Skill vs Documentation
 
@@ -270,10 +313,14 @@ Now when Claude needs to test a route, it knows exactly what script to use inste
 **Documentation contains**: System architecture, data flows, API references
 
 Example:
-- "How to create a controller" → **Skill** (backend-dev-guidelines)
+- "How to create a domain entity" → **Skill** (backend-dev-guidelines)
+- "How to structure use cases" → **Skill** (backend-dev-guidelines)
+- "How to implement value objects" → **Skill** (backend-dev-guidelines)
 - "How our authentication system works" → **Documentation**
 - "How to write React components" → **Skill** (frontend-dev-guidelines)
 - "How notifications flow through the system" → **Documentation**
+- "When to use aggregates vs entities" → **Skill** (backend-dev-guidelines)
+- "Our database schema design" → **Documentation**
 
 ## Troubleshooting
 
@@ -314,11 +361,11 @@ Following Anthropic's progressive disclosure pattern improved token efficiency b
 
 ## Example Workflow
 
-1. **You type**: "Create a new API endpoint for user preferences"
+1. **You type**: "Create a new user registration feature with email validation"
 
 2. **UserPromptSubmit hook runs**:
-   - Detects keywords: "API", "endpoint"
-   - Matches intent: "(create|add).*?endpoint"
+   - Detects keywords: "user", "registration", "validation"
+   - Matches intent: "(create|add).*?(feature|endpoint)"
    - Injects: "🎯 SKILL ACTIVATION CHECK - Use backend-dev-guidelines skill"
 
 3. **Claude sees**:
@@ -326,17 +373,23 @@ Following Anthropic's progressive disclosure pattern improved token efficiency b
    🎯 SKILL ACTIVATION CHECK
 
    Based on your request, the following skill(s) may be relevant:
-   - backend-dev-guidelines: Backend development patterns
+   - backend-dev-guidelines: DDD & Clean Architecture patterns
 
    [Your original prompt]
    ```
 
-4. **Claude loads the skill** and follows the patterns consistently
+4. **Claude loads the skill** and follows DDD patterns:
+   - Creates domain entities with factory methods
+   - Defines value objects (Email)
+   - Implements use case for orchestration
+   - Uses Zod for request validation
+   - Adds telemetry spans
+   - Reports errors with context
 
 5. **Stop hook runs** after Claude finishes:
-   - Detects backend file edits
-   - Shows error handling reminder
-   - Claude self-checks implementation
+   - Detects domain/application layer edits
+   - Shows error handling and telemetry reminder
+   - Claude self-checks DDD implementation
 
 ## Resources
 

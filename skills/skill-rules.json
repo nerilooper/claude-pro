@@ -5,7 +5,7 @@
       "type": "domain",
       "enforcement": "suggest",
       "priority": "high",
-      "description": "Backend development patterns: Routes → Controllers → Services → Repositories",
+      "description": "DDD & Clean Architecture: Domain Entities → Use Cases → Adapters (Hexagonal Architecture)",
       "promptTriggers": {
         "keywords": [
           "backend",
@@ -16,14 +16,29 @@
           "endpoint",
           "route",
           "express",
-          "server"
+          "server",
+          "entity",
+          "aggregate",
+          "value object",
+          "domain",
+          "use case",
+          "adapter",
+          "port",
+          "DDD",
+          "clean architecture",
+          "hexagonal"
         ],
         "intentPatterns": [
-          "(create|add|build).*?(route|endpoint|controller|service|repository)",
-          "(how to|best practice).*?(backend|API|server)",
-          "(refactor|improve).*?(backend|API|controller|service)",
+          "(create|add|build).*?(route|endpoint|controller|service|repository|entity|aggregate|use case)",
+          "(how to|best practice).*?(backend|API|server|domain|DDD)",
+          "(refactor|improve).*?(backend|API|controller|service|domain)",
           "error handling",
-          "database.*?(query|operation|transaction)"
+          "telemetry",
+          "database.*?(query|operation|transaction)",
+          "(domain|business).*?logic",
+          "(value object|aggregate|entity)",
+          "clean architecture",
+          "hexagonal architecture"
         ]
       },
       "fileTriggers": {
@@ -33,15 +48,34 @@
           "**/api/**/*.ts",
           "**/controllers/**/*.ts",
           "**/services/**/*.ts",
-          "**/repositories/**/*.ts"
+          "**/repositories/**/*.ts",
+          "**/domain/**/*.ts",
+          "**/application/**/*.ts",
+          "**/infrastructure/**/*.ts",
+          "**/entities/**/*.ts",
+          "**/value-objects/**/*.ts",
+          "**/aggregates/**/*.ts",
+          "**/use-cases/**/*.ts",
+          "**/adapters/**/*.ts",
+          "**/ports/**/*.ts"
         ],
         "contentPatterns": [
           "router\\.",
           "export.*Controller",
           "export.*Service",
           "export.*Repository",
+          "export.*UseCase",
+          "export.*Entity",
+          "export.*Aggregate",
           "app\\.use\\(",
-          "app\\.(get|post|put|delete|patch)\\("
+          "app\\.(get|post|put|delete|patch)\\(",
+          "static create\\(",
+          "DomainException",
+          "ValidationException",
+          "reportError",
+          "z\\.object\\(",
+          "implements.*Repository",
+          "export interface I[A-Z]"
         ]
       }
     },

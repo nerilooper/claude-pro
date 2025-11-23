@@ -1,6 +1,7 @@
 # Skill: Frontend Development Guidelines
 
 ## Skill Metadata
+
 - **Domain**: Frontend Development
 - **Priority**: High
 - **Type**: Domain Skill
@@ -10,14 +11,16 @@
 ## Quick Reference
 
 ### Tech Stack
+
 - **React**: 19 with TypeScript
-- **State Management**: TanStack Query v5, Jotai, Zustand
+- **State Management**: TanStack Query v5, Zustand
 - **Routing**: TanStack Router (file-based)
 - **UI Framework**: MUI v7
 - **Styling**: Tailwind CSS
 - **Build Tool**: Vite
 
 ### Key Principles
+
 1. **Functional components** with hooks only
 2. **TypeScript strict mode** - no `any` types
 3. **Server state** via TanStack Query
@@ -30,8 +33,8 @@
 ### 1. Component Structure
 
 ```typescript
-import { FC, useState, useEffect, useMemo, useCallback } from 'react';
-import { Box, Typography } from '@mui/material';
+import { FC, useState, useEffect, useMemo, useCallback } from "react";
+import { Box, Typography } from "@mui/material";
 
 interface UserProfileProps {
   userId: string;
@@ -54,11 +57,14 @@ export const UserProfile: FC<UserProfileProps> = ({ userId, onUpdate }) => {
     setIsEditing(true);
   }, []);
 
-  const handleSave = useCallback(async (userData: UpdateUserData) => {
-    await updateUser(userData);
-    onUpdate?.(userData);
-    setIsEditing(false);
-  }, [onUpdate]);
+  const handleSave = useCallback(
+    async (userData: UpdateUserData) => {
+      await updateUser(userData);
+      onUpdate?.(userData);
+      setIsEditing(false);
+    },
+    [onUpdate]
+  );
 
   // 4. Effects
   useEffect(() => {
@@ -85,6 +91,7 @@ export const UserProfile: FC<UserProfileProps> = ({ userId, onUpdate }) => {
 ```
 
 **Component Organization**:
+
 1. Hooks declarations
 2. Derived state (useMemo)
 3. Callbacks (useCallback)
@@ -97,12 +104,12 @@ export const UserProfile: FC<UserProfileProps> = ({ userId, onUpdate }) => {
 #### Query Hook
 
 ```typescript
-import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { userApi } from '../api/user.api';
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { userApi } from "../api/user.api";
 
 export function useUserQuery(userId: string) {
   return useQuery({
-    queryKey: ['user', userId],
+    queryKey: ["user", userId],
     queryFn: () => userApi.getUser(userId),
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
@@ -111,7 +118,7 @@ export function useUserQuery(userId: string) {
 // With Suspense
 export function useSuspenseUserQuery(userId: string) {
   return useSuspenseQuery({
-    queryKey: ['user', userId],
+    queryKey: ["user", userId],
     queryFn: () => userApi.getUser(userId),
   });
 }
@@ -120,9 +127,9 @@ export function useSuspenseUserQuery(userId: string) {
 #### Mutation Hook
 
 ```typescript
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { userApi } from '../api/user.api';
-import { useToast } from '../hooks/useToast';
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { userApi } from "../api/user.api";
+import { useToast } from "../hooks/useToast";
 
 export function useUpdateUserMutation() {
   const queryClient = useQueryClient();
@@ -133,23 +140,24 @@ export function useUpdateUserMutation() {
 
     onSuccess: (user) => {
       // Invalidate and refetch
-      queryClient.invalidateQueries({ queryKey: ['user', user.id] });
+      queryClient.invalidateQueries({ queryKey: ["user", user.id] });
 
       // Or optimistically update
-      queryClient.setQueryData(['user', user.id], user);
+      queryClient.setQueryData(["user", user.id], user);
 
-      showToast({ type: 'success', message: 'User updated successfully' });
+      showToast({ type: "success", message: "User updated successfully" });
     },
 
     onError: (error) => {
-      showToast({ type: 'error', message: 'Failed to update user' });
-      console.error('Update user error:', error);
+      showToast({ type: "error", message: "Failed to update user" });
+      console.error("Update user error:", error);
     },
   });
 }
 ```
 
 **Query Best Practices**:
+
 - Use `useSuspenseQuery` with Suspense boundaries
 - Define queryKeys in a central location
 - Set appropriate staleTime based on data volatility
@@ -174,15 +182,13 @@ routes/
 #### Route File Structure
 
 ```typescript
-import { createFileRoute } from '@tanstack/react-router';
-import { userQueryOptions } from '../queries/user.queries';
+import { createFileRoute } from "@tanstack/react-router";
+import { userQueryOptions } from "../queries/user.queries";
 
-export const Route = createFileRoute('/users/$userId')({
+export const Route = createFileRoute("/users/$userId")({
   // Loader: Fetch data before rendering
   loader: async ({ context, params }) => {
-    await context.queryClient.ensureQueryData(
-      userQueryOptions(params.userId)
-    );
+    await context.queryClient.ensureQueryData(userQueryOptions(params.userId));
   },
 
   // Component: Rendered when route matches
@@ -197,15 +203,14 @@ function UserDetailPage() {
   return (
     <div>
       <h1>{user.name}</h1>
-      <button onClick={() => navigate({ to: '/users' })}>
-        Back to Users
-      </button>
+      <button onClick={() => navigate({ to: "/users" })}>Back to Users</button>
     </div>
   );
 }
 ```
 
 **Router Best Practices**:
+
 - Prefetch data in loaders
 - Use `useSuspenseQuery` in components (data already loaded)
 - Use type-safe navigation with `navigate({ to: '/path' })`
@@ -214,14 +219,14 @@ function UserDetailPage() {
 ### 4. Suspense Pattern
 
 ```typescript
-import { Suspense } from 'react';
-import { ErrorBoundary } from 'react-error-boundary';
+import { Suspense } from "react";
+import { ErrorBoundary } from "react-error-boundary";
 
 export function UserPage() {
   return (
     <ErrorBoundary
       fallback={<ErrorState message="Failed to load user" />}
-      onError={(error) => console.error('User page error:', error)}
+      onError={(error) => console.error("User page error:", error)}
     >
       <Suspense fallback={<UserSkeleton />}>
         <UserContent />
@@ -239,6 +244,7 @@ function UserContent() {
 ```
 
 **Suspense Best Practices**:
+
 - Wrap Suspense in ErrorBoundary
 - Use skeleton screens as fallbacks
 - Don't use Suspense for user-triggered loading (use local loading states)
@@ -247,7 +253,7 @@ function UserContent() {
 ### 5. Custom Hooks
 
 ```typescript
-import { useState, useCallback } from 'react';
+import { useState, useCallback } from "react";
 
 export function useDisclosure(initialState = false) {
   const [isOpen, setIsOpen] = useState(initialState);
@@ -275,6 +281,7 @@ function MyComponent() {
 ```
 
 **Hook Best Practices**:
+
 - Prefix with `use`
 - Return object with named properties
 - Memoize callbacks with useCallback
@@ -294,17 +301,17 @@ const { mutate: updateUser } = useUpdateUserMutation();
 #### Jotai (Simple Client State)
 
 ```typescript
-import { atom, useAtom } from 'jotai';
+import { atom, useAtom } from "jotai";
 
 // Atom definition
-export const themeAtom = atom<'light' | 'dark'>('light');
+export const themeAtom = atom<"light" | "dark">("light");
 
 // Usage
 function ThemeToggle() {
   const [theme, setTheme] = useAtom(themeAtom);
 
   return (
-    <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+    <button onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
       Toggle Theme
     </button>
   );
@@ -314,7 +321,7 @@ function ThemeToggle() {
 #### Zustand (Complex Client State)
 
 ```typescript
-import { create } from 'zustand';
+import { create } from "zustand";
 
 interface UserStore {
   user: User | null;
@@ -338,6 +345,7 @@ function UserMenu() {
 ```
 
 **State Management Guidelines**:
+
 - **Server state** → TanStack Query
 - **Simple global state** → Jotai
 - **Complex global state** → Zustand
@@ -346,7 +354,7 @@ function UserMenu() {
 ### 7. MUI Styling
 
 ```typescript
-import { Box, Typography, styled } from '@mui/material';
+import { Box, Typography, styled } from "@mui/material";
 
 // Styled components
 const StyledCard = styled(Box)(({ theme }) => ({
@@ -355,7 +363,7 @@ const StyledCard = styled(Box)(({ theme }) => ({
   backgroundColor: theme.palette.background.paper,
   boxShadow: theme.shadows[2],
 
-  '&:hover': {
+  "&:hover": {
     boxShadow: theme.shadows[4],
   },
 }));
@@ -367,9 +375,9 @@ function UserCard({ user }: { user: User }) {
       sx={{
         p: 2,
         borderRadius: 1,
-        bgcolor: 'background.paper',
+        bgcolor: "background.paper",
         boxShadow: 2,
-        '&:hover': {
+        "&:hover": {
           boxShadow: 4,
         },
       }}
@@ -381,6 +389,7 @@ function UserCard({ user }: { user: User }) {
 ```
 
 **Styling Best Practices**:
+
 - Use `sx` prop for one-off styles
 - Use `styled()` for reusable components
 - Reference theme values (spacing, colors, shadows)
@@ -440,16 +449,16 @@ const handleClick = (event: any) => {
 
 ```typescript
 // ✅ Good: Type from shared DTOs
-import { UserDTO } from '@shared/dtos';
+import { UserDTO } from "@shared/dtos";
 
 const { data } = useQuery<UserDTO>({
-  queryKey: ['user'],
+  queryKey: ["user"],
   queryFn: userApi.getUser,
 });
 
 // ❌ Bad: Inline any
 const { data } = useQuery({
-  queryKey: ['user'],
+  queryKey: ["user"],
   queryFn: userApi.getUser,
 }) as any;
 ```
